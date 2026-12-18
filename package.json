@@ -1,0 +1,14 @@
+{
+  "name": "etxekontu",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Zenbat kostatzen zaizu zure etxearen letra? · ¿Cuánto te cuesta la letra de tu casa?",
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test",
+    "test:vivo": "node --test tests/api-en-vivo.mjs",
+    "csv": "node scripts/csv.mjs"
+  },
+  "engines": { "node": ">=22" }
+}

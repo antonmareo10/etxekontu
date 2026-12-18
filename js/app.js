@@ -659,4 +659,9 @@ async function iniciar() {
   }
 }
 
-iniciar().catch((e) => { console.error(e); estadoMsg(esc(t('st_error')), 'is-error'); });
+// En el navegador arranca la web; en Node (pruebas) solo se importan las funciones.
+if (typeof document !== 'undefined') {
+  iniciar().catch((e) => { console.error(e); estadoMsg(esc(t('st_error')), 'is-error'); });
+}
+
+export { PRECIOS, FACTOR_EPNR, estado, tipoEnergia, normLegacy, normV2, coste, ahorroMejora, buscarMuni, limpiarCalle, alternativasCalle, kontsonantez, fecha };
