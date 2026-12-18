@@ -392,6 +392,7 @@ function pintarEdificio(e) {
   </article>`;
   $('#results').innerHTML = html;
   anchos($('#results'));
+  if (st) pintarUdalmap(st);
   estadoMsg('');
   $('#b-back')?.addEventListener('click', () => { estado.ultimo.edificio = null; estado.ultimo.numElegido = null; actualizarURL(); pintarLista(estado.edificios, false); $('#results .bitem')?.focus(); });
   $('#b-share')?.addEventListener('click', compartir);
@@ -446,6 +447,7 @@ function comparacion(st, letrasEd) {
   return `<section class="cmp card" aria-labelledby="cmp-title">
     <h3 id="cmp-title">${esc(t('cmp_title'))}</h3>
     <p>${esc(t('cmp_text', { muni: nombreMuni(st), n: fmt(st.cert), p: efg }))}${st.coste ? ` ${esc(t('cmp_cost', { muni: nombreMuni(st), x: euros(st.coste) }))}` : ''}</p>
+    <p class="muted" id="cmp-udal" data-muni="${esc(st.id)}"></p>
     <figure class="hb">
       <figcaption class="legend"><span><i class="sw sw--m"></i>${esc(t('cmp_muni'))}: ${esc(nombreMuni(st))}</span><span><i class="sw sw--e"></i>${esc(t('cmp_eus'))}</span><span><i class="sw sw--h"></i>${esc(t('cmp_this'))}</span></figcaption>
       <ul class="hb__list">${filas.map((f) => `<li class="hb__row${f.aqui ? ' is-here' : ''}">
@@ -458,6 +460,25 @@ function comparacion(st, letrasEd) {
 }
 
 function nombreMuni(m) { return m.n; }
+
+// Dato en directo de la API de Udalmap: % de viviendas familiares con más de 50 años (indicador 69).
+const UDALMAP = 'https://api.euskadi.eus/udalmap/indicators/69';
+const cacheUdal = new Map();
+async function datoUdalmap(ruta) {
+  if (!cacheUdal.has(ruta)) cacheUdal.set(ruta, pedir(`${UDALMAP}/${ruta}`, 1).catch(() => null));
+  const d = await cacheUdal.get(ruta);
+  const lista = d?.municipalities || d?.entities || (d?.years ? [d] : []);
+  const anios = lista[0]?.years?.[0];
+  if (!anios) return null;
+  const y = Object.keys(anios).sort().pop();
+  return { y, v: anios[y] };
+}
+async function pintarUdalmap(st) {
+  const [m, e] = await Promise.all([datoUdalmap(`municipalities/${st.id}`), datoUdalmap('entities/00000')]);
+  const el = document.getElementById('cmp-udal');
+  if (!el || el.dataset.muni !== st.id || !m || !e) return;
+  el.textContent = t('cmp_old', { muni: nombreMuni(st), p: fmt(m.v, 0), y: m.y, e: fmt(e.v, 0) });
+}
 
 function tablaDetalles(cab, filas) {
   return `<details class="tbl-more"><summary>${esc(t('table_show'))}</summary><div class="table-wrap"><table class="tbl">
