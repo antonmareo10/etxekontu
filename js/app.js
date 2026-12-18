@@ -239,12 +239,50 @@ function ahorroMejora(c, m) {
 // ---------------------------------------------------------------------------
 // Búsqueda
 // ---------------------------------------------------------------------------
+// Otros nombres de uso común (euskera o castellano) que no figuran en el nombre oficial.
+const ALIAS_MUNI = {
+  bilbo: 'Bilbao', laguardia: 'Laguardia', biasteri: 'Laguardia', renteria: 'Errenteria', fuenterrabia: 'Hondarribia',
+  pasajes: 'Pasaia', guernica: 'Gernika-Lumo', lequeitio: 'Lekeitio', vergara: 'Bergara', onate: 'Oñati', zarauz: 'Zarautz',
+  motrico: 'Mutriku', deva: 'Deba', guetaria: 'Getaria', zumaya: 'Zumaia', plencia: 'Plentzia', guecho: 'Getxo',
+  baracaldo: 'Barakaldo', santurce: 'Santurtzi', munguia: 'Mungia', galdacano: 'Galdakao', echevarri: 'Etxebarri',
+  sondica: 'Sondika', lejona: 'Leioa', sopelana: 'Sopela', marquina: 'Markina-Xemein', azcoitia: 'Azkoitia',
+  azpeitia: 'Azpeitia', legazpia: 'Legazpi', villafranca: 'Ordizia', mondragon: 'Arrasate / Mondragón',
+  oyon: 'Oyón-Oion', trapaga: 'Valle de Trápaga-Trapagaran', trapagaran: 'Valle de Trápaga-Trapagaran',
+};
 function buscarMuni(txt) {
   const n = norm(txt);
   if (!n) return null;
+  const partes = (m) => norm(m.n).split(/[\/-]/).map((s) => s.trim());
+  const alias = ALIAS_MUNI[n] && norm(ALIAS_MUNI[n]);
   return estado.munis.find((m) => norm(m.n) === n)
-    || estado.munis.find((m) => norm(m.n).split(/[\/-]/).map((s) => s.trim()).includes(n))
+    || estado.munis.find((m) => partes(m).includes(n))
+    || (alias && estado.munis.find((m) => norm(m.n) === alias))
     || null;
+}
+
+// La API busca por el nombre de la vía sin su tipo («Libertad 10», no «Avenida de la Libertad 10»).
+const TIPOS_VIA = new Set(['calle', 'c', 'cl', 'kalea', 'k', 'avenida', 'avda', 'av', 'etorbidea', 'etorb', 'hiribidea', 'plaza', 'pza', 'pl',
+  'enparantza', 'plazuela', 'paseo', 'pso', 'pasealekua', 'camino', 'bidea', 'carretera', 'ctra', 'errepidea', 'ronda', 'travesia',
+  'zeharkalea', 'alameda', 'zumarkalea', 'barrio', 'auzoa', 'bo', 'callejon', 'kalexka', 'cuesta', 'aldapa', 'ibilbidea', 'glorieta',
+  'urbanizacion', 'urb', 'grupo', 'taldea', 'muelle', 'kaia', 'pasaje', 'pasabidea', 'parque', 'parkea']);
+const ARTICULOS = new Set(['de', 'del', 'la', 'el', 'los', 'las', 'da', 'do']);
+function limpiarCalle(calle) {
+  const pal = (calle || '').replace(/[.,/]/g, ' ').split(/\s+/).filter(Boolean);
+  const utiles = pal.filter((w) => !TIPOS_VIA.has(norm(w)) && !ARTICULOS.has(norm(w)));
+  return (utiles.length ? utiles : pal).join(' ');
+}
+// Si no hay resultado: la palabra más larga, y sin la terminación vasca -ko/-eko («Algortako» → «Algorta»).
+function alternativasCalle(calle) {
+  const pal = calle.split(' ');
+  const larga = [...pal].sort((x, y) => y.length - x.length)[0] || '';
+  const out = [];
+  if (pal.length > 1 && larga) out.push(larga);
+  const sinKo = larga.replace(/(e?ko|ren)$/i, '');
+  if (sinKo !== larga && sinKo.length >= 3) out.push(sinKo);
+  // Grafía vasca y castellana: «Viteri» / «Biteri».
+  const vb = { v: 'b', b: 'v', V: 'B', B: 'V' }[larga[0]];
+  if (vb) out.push(vb + larga.slice(1));
+  return out;
 }
 
 function estadoMsg(html, tipo = '') {
@@ -267,14 +305,19 @@ function agrupar(certs) {
 }
 
 async function buscar({ muni, calle, num }, empujar = true) {
-  const q = num ? `${calle} ${num}` : calle;
+  const via = limpiarCalle(calle);
   estado.ultimo = { muni, calle, num, edificio: null };
   $('#results').innerHTML = '';
   estadoMsg(`<span class="spinner" aria-hidden="true"></span>${esc(t('st_searching'))}`, 'is-busy');
   if (empujar) actualizarURL();
   try {
     const resumido = num ? '' : '&summarized=true';
-    const r = await buscarAmbos(muni.c, muni.m, q, resumido, num ? 5 : 3);
+    const consulta = (v) => buscarAmbos(muni.c, muni.m, num ? `${v} ${num}` : v, resumido, num ? 5 : 3);
+    let r = await consulta(via);
+    for (const alt of alternativasCalle(via)) {
+      if (r.certs.length) break;
+      r = await consulta(alt);
+    }
     let certs = r.certs;
     if (num) certs = certs.filter((c) => norm(c.portal).replace(/\s/g, '') === norm(num).replace(/\s/g, '') || norm(c.portal).startsWith(norm(num) + ' '));
     const edificios = agrupar(certs);
