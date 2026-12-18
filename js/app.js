@@ -38,6 +38,8 @@ const $ = (s, el = document) => el.querySelector(s);
 const t = (k, v = {}) => (TEXTOS[estado.lang][k] ?? TEXTOS.es[k] ?? k).replace(/\{(\w+)\}/g, (_, x) => v[x] ?? '');
 const fmt = (n, d = 0) => new Intl.NumberFormat('es-ES', { maximumFractionDigits: d, minimumFractionDigits: d, useGrouping: 'always' }).format(n);
 const euros = (n) => fmt(Math.round(n / 10) * 10);
+// En euskera el símbolo de porcentaje va delante: «% 92».
+const pc = (txt) => (estado.lang === 'eu' ? `% ${txt}` : `${txt} %`);
 const norm = (s) => (s || '').toString().normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -331,16 +333,28 @@ function esLocal(c) {
 }
 function vigente(c) { return c.fin ? new Date(c.fin) >= new Date() : true; }
 const HILAK = ['urtarrila', 'otsaila', 'martxoa', 'apirila', 'maiatza', 'ekaina', 'uztaila', 'abuztua', 'iraila', 'urria', 'azaroa', 'abendua'];
+// true si el número, leído en euskera, acaba en consonante (bat, bost, hamar, ehun): pide «e» de apoyo (2025eko).
+function kontsonantez(n) {
+  const h = n % 100, u = n % 10, t = Math.floor(h / 10);
+  if (h === 0) return n % 1000 !== 0;
+  if (u === 1) return t % 2 === 0;
+  if (u === 5) return true;
+  if (u === 0) return t % 2 === 1;
+  return false;
+}
 function fecha(s) {
   if (!s) return '';
   const d = new Date(s);
   if (Number.isNaN(+d)) return '';
-  if (estado.lang === 'eu') return `${d.getFullYear()}ko ${HILAK[d.getMonth()]}ren ${d.getDate()}a`;
+  if (estado.lang === 'eu') {
+    const y = d.getFullYear(), g = d.getDate();
+    return `${y}${kontsonantez(y) ? 'eko' : 'ko'} ${HILAK[d.getMonth()]}ren ${g}${g === 11 || g === 31 ? '' : 'a'}`;
+  }
   return d.toLocaleDateString('es-ES', { year: 'numeric', month: 'long', day: 'numeric' });
 }
 // Valores frecuentes del registro (vienen en castellano) traducidos al euskera.
-const DATO_EU = { 'electricidad': 'Elektrizitatea', 'gas natural': 'Gas naturala', 'gasoleo': 'Gasolioa', 'glp (butano, propano...)': 'GLPa (butanoa, propanoa...)',
-  'biomasa no densificada': 'Biomasa ez-trinkotua', 'pellets': 'Pelletak', 'caldera convencional': 'Galdara konbentzionala', 'caldera condensacion': 'Kondentsazio-galdara',
+const DATO_EU = { 'electricidad': 'Elektrizitatea', 'gas natural': 'Gas naturala', 'gasoleo': 'Gasolioa', 'glp (butano, propano...)': 'GLP (butanoa, propanoa…)',
+  'biomasa no densificada': 'Trinkotu gabeko biomasa', 'pellets': 'Pelletak', 'caldera convencional': 'Galdara konbentzionala', 'caldera condensacion': 'Kondentsazio-galdara',
   'caldera estandar': 'Galdara estandarra', 'caldera baja temperatura': 'Tenperatura baxuko galdara', 'efecto joule': 'Joule efektua', 'bomba de calor': 'Bero-ponpa',
   'equipos individuales': 'Banakako ekipoak', 'equipos centralizados': 'Ekipo zentralizatuak', 'caldera de biomasa': 'Biomasa-galdara' };
 function dato(v) { if (estado.lang !== 'eu' || !v) return v; return DATO_EU[norm(v)] || v; }
@@ -443,7 +457,7 @@ function comparacion(st, letrasEd) {
   const efg = Math.round(100 * ((st.dist.E || 0) + (st.dist.F || 0) + (st.dist.G || 0)) / totM);
   const filas = LETRAS.map((l) => ({ l, m: (st.dist[l] || 0) / totM, e: (estado.eus.dist[l] || 0) / totE, aqui: letrasEd.includes(l) }));
   const maxv = Math.max(...filas.map((f) => Math.max(f.m, f.e)));
-  const pct = (x) => `${fmt(100 * x, x < 0.1 && x > 0 ? 1 : 0)} %`;
+  const pct = (x) => pc(fmt(100 * x, x < 0.1 && x > 0 ? 1 : 0));
   return `<section class="cmp card" aria-labelledby="cmp-title">
     <h3 id="cmp-title">${esc(t('cmp_title'))}</h3>
     <p>${esc(t('cmp_text', { muni: nombreMuni(st), n: fmt(st.cert), p: efg }))}${st.coste ? ` ${esc(t('cmp_cost', { muni: nombreMuni(st), x: euros(st.coste) }))}` : ''}</p>
@@ -519,9 +533,9 @@ function pintarDatosEuskadi() {
   if (!e) return;
   const tot = LETRAS.reduce((a, l) => a + (e.dist[l] || 0), 0);
   const efg = (100 * ((e.dist.E || 0) + (e.dist.F || 0) + (e.dist.G || 0))) / tot;
-  $('#big-n').textContent = `${fmt(efg, 0)} %`;
+  $('#big-n').textContent = pc(fmt(efg, 0));
   $('#big-t').textContent = t('data_big', { n: fmt(tot), p: fmt(efg, 0) });
-  const f1 = LETRAS.map((l) => ({ l, v: e.dist[l] || 0, c: COLOR[l], txt: `${fmt(e.dist[l] || 0)} (${fmt((100 * (e.dist[l] || 0)) / tot, 1)} %)` }));
+  const f1 = LETRAS.map((l) => ({ l, v: e.dist[l] || 0, c: COLOR[l], txt: `${fmt(e.dist[l] || 0)} (${pc(fmt((100 * (e.dist[l] || 0)) / tot, 1))})` }));
   barras('chart-dist', t('chart_dist'), f1)?.insertAdjacentHTML('beforeend', tablaDetalles([t('col_letter'), t('col_count')], f1.map((f) => [f.l, fmt(f.v)])));
   const f2 = LETRAS.filter((l) => e.coste_mediano_letra[l]).map((l) => ({ l, v: e.coste_mediano_letra[l], c: COLOR[l], txt: `${euros(e.coste_mediano_letra[l])} ${t('per_year')}` }));
   barras('chart-cost', t('chart_cost'), f2)?.insertAdjacentHTML('beforeend', tablaDetalles([t('col_letter'), t('col_cost')], f2.map((f) => [f.l, euros(f.v)])));
@@ -529,11 +543,11 @@ function pintarDatosEuskadi() {
   const f3 = decs.map(([d, x]) => {
     const n = LETRAS.reduce((a, l) => a + (x.dist[l] || 0), 0);
     const p = (100 * ((x.dist.E || 0) + (x.dist.F || 0) + (x.dist.G || 0))) / n;
-    return { l: `${d}-${String((+d + 9) % 100).padStart(2, '0')}`, v: p, c: p > 80 ? COLOR.F : p > 40 ? COLOR.E : COLOR.B, txt: `${fmt(p, 0)} %`, ancho: 44 };
+    return { l: `${d}-${String((+d + 9) % 100).padStart(2, '0')}`, v: p, c: p > 80 ? COLOR.F : p > 40 ? COLOR.E : COLOR.B, txt: pc(fmt(p, 0)), ancho: 44 };
   });
-  barras('chart-decade', t('chart_decade'), f3)?.insertAdjacentHTML('beforeend', tablaDetalles([t('col_decade'), t('col_pct')], f3.map((f) => [f.l, `${fmt(f.v, 1)} %`])));
+  barras('chart-decade', t('chart_decade'), f3)?.insertAdjacentHTML('beforeend', tablaDetalles([t('col_decade'), t('col_pct')], f3.map((f) => [f.l, pc(fmt(f.v, 1))])));
   const [y, m, d] = e.fecha_datos.split('-');
-  $('#chart-note').textContent = t('chart_note', { d: `${d}-${m}-${y}` });
+  $('#chart-note').textContent = t('chart_note', { d: estado.lang === 'eu' ? e.fecha_datos : `${d}-${m}-${y}` });
 }
 
 function pintarPrecios() {

@@ -11,6 +11,7 @@ Funciona en euskera y en castellano, en móvil y en ordenador, sin registro ni c
 | Qué | De dónde | Cómo |
 |---|---|---|
 | Certificados de cada portal | API REST de eficiencia energética, Gobierno Vasco (`api.euskadi.eus/energy-efficiency`), endpoints histórico y `v2` | En directo desde el navegador |
+| Antigüedad de las viviendas del municipio | API de Udalmap, indicador 69 (`api.euskadi.eus/udalmap`) | En directo desde el navegador |
 | Distribución por letra y coste por municipio | Registro de certificados de eficiencia energética (CSV de Open Data Euskadi, 16-12-2026) | Agregado una vez (`data/*.json`) |
 | Precios de la energía | Eurostat `nrg_pc_204` y `nrg_pc_202` (1.er semestre de 2026), Boletín Petrolero, BOE (butano), AVEBIOM (pellet) | Tabla en la propia web |
 
