@@ -137,7 +137,7 @@ function normLegacy(it) {
     id: it.certificateId, reg: it.registrationNumber, letra: it.energyRating, letraCO2: it.energyEmissionsRating,
     epnr: +it.consumption || null, co2: +it.emissions || null, anio: it.constructionYear, tipo: it.type,
     viviendas: Math.max(1, +it.numberOfHouses || 1), unidad: loc.addressDetail || it.name || '',
-    via: loc.street, portal: String(loc.portal ?? ''), cp: loc.postalCode, muni: loc.municipality,
+    via: loc.street, tipoVia: loc.roadType || '', portal: String(loc.portal ?? ''), cp: loc.postalCode, muni: loc.municipality,
     portalId: String(it.portalId || loc.portalId || ''), inicio: it.startDate, fin: it.endDate,
     area: +it.geometryGeneralData?.habitableArea || null, vectores: vec,
     epnrPartes: { cal: +pnr.heating || 0, acs: +pnr.acs || 0, ref: +pnr.refrigeration || 0 },
@@ -178,7 +178,7 @@ function normV2(it) {
     id: it.id, reg: it.registrationNumber, letra: it.rating?.nonRenewablePrimaryEnergyTotal, letraCO2: it.rating?.emissionsTotal,
     epnr: +ind.nonRenewablePrimaryEnergyTotal || null, co2: +ind.emissionsTotal || null, anio: b.constructionYear, tipo: b.scale || b.useCode,
     viviendas: Math.max(1, +b.numberOfDwellings || 1), unidad: loc.floorOrUnit || b.name || '',
-    via: loc.street, portal: String(loc.portalDescription ?? ''), cp: loc.postalCode, muni: loc.municipality,
+    via: loc.street, tipoVia: loc.roadType || '', portal: String(loc.portalDescription ?? ''), cp: loc.postalCode, muni: loc.municipality,
     portalId: String(loc.portalId || ''), inicio: c.startDate, fin: c.endDate,
     area: +b.usefulArea || +b.calculationArea || null, vectores: vec,
     epnrPartes: { cal: +ind.nonRenewablePrimaryEnergyHeating || 0, acs: +ind.nonRenewablePrimaryEnergyHotWater || 0, ref: 0 },
@@ -291,16 +291,26 @@ function estadoMsg(html, tipo = '') {
   s.innerHTML = html;
 }
 
+// Dirección con el tipo de vía, que distingue calles del mismo nombre («Kalea/Calle» y «Ibilbidea/Paseo» La Florida):
+// «La Florida kalea 1» en euskera y «Calle La Florida 1» en castellano.
+function direccion(e) {
+  const [eu, es] = (e.tipoVia || '').split('/').map((x) => x.trim());
+  const tipo = estado.lang === 'eu' ? eu : (es || eu);
+  if (!tipo) return `${e.via || ''} ${e.portal || ''}`.trim();
+  return estado.lang === 'eu' ? `${e.via} ${tipo.toLowerCase()} ${e.portal}` : `${tipo} ${e.via} ${e.portal}`;
+}
+
 function agrupar(certs) {
   const map = new Map();
   for (const c of certs) {
     const k = c.portalId || `${c.via}|${c.portal}`;
-    if (!map.has(k)) map.set(k, { id: k, via: c.via, portal: c.portal, cp: c.cp, muni: c.muni, certs: [] });
+    if (!map.has(k)) map.set(k, { id: k, via: c.via, tipoVia: c.tipoVia, portal: c.portal, cp: c.cp, muni: c.muni, certs: [] });
     map.get(k).certs.push(c);
   }
   const lista = [...map.values()];
   const numPortal = (p) => parseInt(p, 10) || 0;
-  lista.sort((a, b) => (a.via || '').localeCompare(b.via || '', 'es') || numPortal(a.portal) - numPortal(b.portal));
+  lista.sort((a, b) => (a.via || '').localeCompare(b.via || '', 'es') || (a.tipoVia || '').localeCompare(b.tipoVia || '', 'es')
+    || numPortal(a.portal) - numPortal(b.portal));
   return lista;
 }
 
@@ -339,7 +349,7 @@ function pintarLista(edificios, muchos) {
   for (const e of edificios.slice(0, max)) {
     const li = document.createElement('li');
     const letras = LETRAS.filter((l) => e.certs.some((c) => c.letra === l));
-    li.innerHTML = `<button type="button" class="bitem"><span class="bitem__addr">${esc(e.via)} ${esc(e.portal)}</span>
+    li.innerHTML = `<button type="button" class="bitem"><span class="bitem__addr">${esc(direccion(e))}</span>
       <span class="bitem__meta">${esc(e.cp || '')} ${esc(e.muni || '')} · ${esc(e.certs.length === 1 ? t('b_certs_one') : t('b_certs', { n: e.certs.length }))}</span>
       <span class="bitem__letters" aria-hidden="true">${letras.map((l) => `<b class="pill l-${l}">${l}</b>`).join('')}</span></button>`;
     li.querySelector('button').addEventListener('click', () => abrirEdificio(e, true));
@@ -427,7 +437,7 @@ function pintarEdificio(e) {
   <article class="building" aria-labelledby="b-title">
     <div class="building__head">
       <div>
-        <h2 id="b-title" tabindex="-1">${esc(e.via)} ${esc(e.portal)}</h2>
+        <h2 id="b-title" tabindex="-1">${esc(direccion(e))}</h2>
         <p class="muted">${esc(e.cp || '')} ${esc(e.muni || '')} · ${esc(certs.length === 1 ? t('b_certs_one') : t('b_certs', { n: certs.length }))}</p>
       </div>
       <div class="building__actions">
@@ -664,4 +674,4 @@ if (typeof document !== 'undefined') {
   iniciar().catch((e) => { console.error(e); estadoMsg(esc(t('st_error')), 'is-error'); });
 }
 
-export { PRECIOS, FACTOR_EPNR, estado, tipoEnergia, normLegacy, normV2, coste, ahorroMejora, buscarMuni, limpiarCalle, alternativasCalle, kontsonantez, fecha };
+export { PRECIOS, FACTOR_EPNR, estado, tipoEnergia, normLegacy, normV2, coste, ahorroMejora, buscarMuni, limpiarCalle, alternativasCalle, direccion, agrupar, kontsonantez, fecha };

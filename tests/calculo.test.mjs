@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   PRECIOS, FACTOR_EPNR, estado, tipoEnergia, normLegacy, normV2, coste, ahorroMejora,
-  buscarMuni, limpiarCalle, alternativasCalle, kontsonantez, fecha,
+  buscarMuni, limpiarCalle, alternativasCalle, direccion, agrupar, kontsonantez, fecha,
 } from '../js/app.js';
 
 const cerca = (a, b, tol = 0.01) => assert.ok(Math.abs(a - b) <= tol, `${a} ≠ ${b}`);
@@ -114,6 +114,22 @@ test('buscarMuni acepta nombres oficiales, partes y nombres de uso común', () =
   assert.equal(buscarMuni('San Sebastián').n, 'Donostia / San Sebastián');
   assert.equal(buscarMuni('Rentería').n, 'Errenteria');
   assert.equal(buscarMuni('Madrid'), null);
+});
+
+test('agrupar separa calles del mismo nombre y direccion las distingue por el tipo de vía', () => {
+  const certs = [
+    { portalId: 'P1', via: 'La Florida', tipoVia: 'Kalea/Calle', portal: '1', cp: '01005' },
+    { portalId: 'P1', via: 'La Florida', tipoVia: 'Kalea/Calle', portal: '1', cp: '01005' },
+    { portalId: 'P2', via: 'La Florida', tipoVia: 'Ibilbidea/Paseo', portal: '1', cp: '01005' },
+  ];
+  const ed = agrupar(certs);
+  assert.equal(ed.length, 2);
+  assert.equal(ed.find((e) => e.id === 'P1').certs.length, 2);
+  estado.lang = 'es';
+  assert.deepEqual(ed.map(direccion), ['Paseo La Florida 1', 'Calle La Florida 1']);
+  estado.lang = 'eu';
+  assert.deepEqual(ed.map(direccion), ['La Florida ibilbidea 1', 'La Florida kalea 1']);
+  assert.equal(direccion({ via: 'Easo', portal: '5' }), 'Easo 5');
 });
 
 test('kontsonantez: «e» de apoyo en euskera según cómo se lee el año', () => {
