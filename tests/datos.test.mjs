@@ -32,3 +32,21 @@ test('cada texto existe en euskera y en castellano', () => {
   assert.deepEqual(es.filter((k) => !eu.includes(k)), [], 'solo en castellano');
   for (const k of eu) assert.ok(TEXTOS.eu[k].trim() && TEXTOS.es[k].trim(), k);
 });
+
+test('la web se puede instalar: manifiesto con nombre, colores e iconos que existen y miden lo que dicen', () => {
+  const man = JSON.parse(readFileSync(new URL('../manifest.webmanifest', import.meta.url), 'utf8'));
+  assert.equal(man.short_name, 'Etxekontu');
+  assert.equal(man.display, 'standalone');
+  assert.equal(man.start_url, '/');
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  assert.match(html, /<link rel="manifest" href="manifest.webmanifest">/);
+  assert.match(html, new RegExp(`<meta name="theme-color" content="${man.theme_color}">`));
+  const tamanos = new Set();
+  for (const ic of man.icons) {
+    const png = readFileSync(new URL(`..${ic.src}`, import.meta.url));
+    const [w, h] = [png.readUInt32BE(16), png.readUInt32BE(20)];
+    assert.equal(`${w}x${h}`, ic.sizes, ic.src);
+    tamanos.add(`${ic.purpose}:${ic.sizes}`);
+  }
+  for (const t of ['any:192x192', 'any:512x512', 'maskable:512x512']) assert.ok(tamanos.has(t), t);
+});
